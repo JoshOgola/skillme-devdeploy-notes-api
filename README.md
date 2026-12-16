@@ -1,33 +1,42 @@
 # DevDeploy – Notes API
 
-A simple REST API built with Python and Flask as part of the SkillMe Week 1 DevOps Internship assignment.
+A REST API built with Python, Flask and PostgreSQL as part of the SkillMe DevOps Internship.
 
-This project demonstrates fundamental DevOps practices, including Git version control, Flask application development, Docker containerization, and deploying a web application using Gunicorn.
+This project demonstrates practical DevOps skills through application development, Git version control, Docker containerization, Docker Compose orchestration, database integration, environment configuration and persistent storage.
+
+The project evolved from a simple in-memory Notes API in Week 1 to a Flask application backed by PostgreSQL in Week 2.
 
 ## Project Overview
 
-DevDeploy is a lightweight Notes API that allows users to retrieve a welcome message, access a list of sample notes, and check application health through HTTP endpoints.
+DevDeploy is a lightweight Notes API that allows users to:
 
-The application is containerized using Docker to ensure consistent execution across different environments.
+- Retrieve a welcome message.
+- Create notes.
+- Retrieve saved notes from PostgreSQL.
+- Check application health.
 
-## Project Objectives
+The application runs in Docker containers managed by Docker Compose. PostgreSQL stores application data in a named Docker volume to ensure persistence across container recreation.
 
-- Build a simple web application using Python and Flask.
-- Practise Git version control and GitHub repository management.
-- Understand Docker images and containers.
-- Create a Dockerfile to package an application.
-- Deploy a containerized application.
-- Understand port mapping and container networking.
-- Use Gunicorn as a production-oriented WSGI server.
-- Document the application setup and deployment process.
+## Project Evolution
+
+| Stage | Implementation |
+|---|---|
+| Week 1 | Flask API, in-memory notes, Dockerfile and Gunicorn |
+| Week 2 | PostgreSQL integration, REST API write operations, Docker Compose, environment variables and persistent storage |
 
 ## Features
 
-- Welcome endpoint.
-- Retrieve a list of notes.
-- Application health-check endpoint.
-- In-memory sample notes storage.
-- Dockerized application deployment.
+- Flask REST API.
+- Create notes using `POST /notes`.
+- Retrieve notes using `GET /notes`.
+- PostgreSQL database integration using Psycopg.
+- Database table creation during application startup.
+- Database connection retry mechanism.
+- Environment-based database configuration.
+- Docker Compose application and database services.
+- PostgreSQL health check.
+- Application startup dependent on database health.
+- Named volume for persistent database storage.
 - Gunicorn application server.
 - Container logging and management.
 
@@ -35,10 +44,13 @@ The application is containerized using Docker to ensure consistent execution acr
 
 | Technology | Purpose |
 |---|---|
-| Python | Application programming language |
-| Flask | Web application framework |
+| Python 3.14 | Application programming language |
+| Flask | REST API framework |
 | Gunicorn | WSGI application server |
+| Psycopg 3 | PostgreSQL database connectivity |
+| PostgreSQL 17 | Relational database |
 | Docker | Application containerization |
+| Docker Compose | Multi-container orchestration |
 | Git | Version control |
 | GitHub | Source code hosting |
 
@@ -49,6 +61,9 @@ skillme-week1-devdeploy/
 ├── app.py
 ├── requirements.txt
 ├── Dockerfile
+├── docker-compose.yml
+├── .env
+├── .env.example
 ├── .dockerignore
 ├── .gitignore
 └── README.md
@@ -56,26 +71,66 @@ skillme-week1-devdeploy/
 
 ### File Descriptions
 
-- `app.py` – Contains the Flask application and API endpoints.
-- `requirements.txt` – Lists the Python dependencies.
-- `Dockerfile` – Defines the instructions for building the Docker image.
-- `.dockerignore` – Specifies files and directories excluded from the Docker build context.
-- `.gitignore` – Specifies files and directories Git should ignore.
-- `README.md` – Provides project documentation and deployment instructions.
+- `app.py` – Flask application, API endpoints, PostgreSQL connection and database initialization.
+- `requirements.txt` – Python application dependencies.
+- `Dockerfile` – Instructions for building the Flask application image.
+- `docker-compose.yml` – Defines the Flask application and PostgreSQL services.
+- `.env` – Local database configuration and credentials; excluded from Git.
+- `.env.example` – Example environment configuration without actual credentials.
+- `.dockerignore` – Files excluded from the Docker build context.
+- `.gitignore` – Files and directories excluded from version control.
+- `README.md` – Project documentation and setup instructions.
+
+## Application Architecture
+
+The application uses two Docker Compose services:
+
+**1. App service**
+
+Runs the Flask application using Gunicorn.
+
+- Container port: `8000`
+- Host port: `8001`
+- Connects to PostgreSQL using `DATABASE_URL`.
+
+**2. Database service**
+
+Runs PostgreSQL 17 using the official PostgreSQL Alpine image.
+
+- Database: `devdeploy`
+- User: configured through environment variables.
+- Persistent storage: `postgres_data` named volume.
+- Health check: `pg_isready`.
+
+The application depends on the database service being healthy before startup.
+
+### Architecture Flow
+
+```text
+Client
+  |
+  | HTTP requests
+  v
+Flask Notes API
+  |
+  | Psycopg / DATABASE_URL
+  v
+PostgreSQL Database
+  |
+  v
+postgres_data named volume
+```
 
 ## API Endpoints
-
-The application provides three HTTP GET endpoints.
 
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/` | Returns the welcome message |
-| GET | `/notes` | Returns the list of notes |
+| GET | `/notes` | Retrieves all saved notes |
+| POST | `/notes` | Creates a new note |
 | GET | `/health` | Checks application health |
 
-### Sample API Responses
-
-**1. Welcome Endpoint**
+### 1. Welcome Endpoint
 
 Request:
 
@@ -83,16 +138,16 @@ Request:
 GET /
 ```
 
-Response:
+Example response:
 
 ```json
 {
   "message": "Welcome to DevDeploy Notes API!",
-  "project": "SkillMe Week 1 DevOps Internship"
+  "project": "SkillMe Week 2 DevOps Assignment"
 }
 ```
 
-**2. Notes Endpoint**
+### 2. Retrieve Notes
 
 Request:
 
@@ -100,26 +155,50 @@ Request:
 GET /notes
 ```
 
-Response:
+Example response:
 
 ```json
 [
   {
-    "content": "Learn Git basics",
-    "id": 1
-  },
-  {
-    "content": "Build my first Docker container",
-    "id": 2
-  },
-  {
-    "content": "Complete SkillMe Week 1 assignment",
-    "id": 3
+    "id": 1,
+    "content": "My first note stored in PostgreSQL using Docker Compose",
+    "created_at": "Tue, 15 Dec 2026 13:57:44 GMT"
   }
 ]
 ```
 
-**3. Health Endpoint**
+### 3. Create a Note
+
+Request:
+
+```http
+POST /notes
+Content-Type: application/json
+```
+
+Example request body:
+
+```json
+{
+  "content": "Learning Docker Compose and PostgreSQL"
+}
+```
+
+Example response:
+
+```json
+{
+  "id": 2,
+  "content": "Learning Docker Compose and PostgreSQL",
+  "created_at": "Tue, 15 Dec 2026 13:58:29 GMT"
+}
+```
+
+A successful creation returns HTTP `201 Created`.
+
+The application validates incoming note content and rejects missing or empty content with HTTP `400 Bad Request`.
+
+### 4. Health Endpoint
 
 Request:
 
@@ -127,15 +206,13 @@ Request:
 GET /health
 ```
 
-Response:
+Example response:
 
 ```json
 {
   "status": "ok"
 }
 ```
-
-All three endpoints have been tested successfully and returned HTTP `200 OK`.
 
 ## Getting Started
 
@@ -147,6 +224,7 @@ Ensure the following tools are installed:
 - pip
 - Git
 - Docker Desktop or Docker Engine
+- Docker Compose
 
 ### 1. Clone the Repository
 
@@ -160,154 +238,311 @@ Navigate into the project directory:
 cd skillme-week1-devdeploy
 ```
 
-### 2. Create a Virtual Environment
+### 2. Configure Environment Variables
+
+Create your local environment file:
 
 ```bash
-python3 -m venv venv
+cp .env.example .env
 ```
 
-Activate the virtual environment:
+Edit `.env` and configure your database credentials:
+
+```dotenv
+POSTGRES_DB=devdeploy
+POSTGRES_USER=devdeploy_user
+POSTGRES_PASSWORD=replace_with_a_secure_password
+DATABASE_URL=postgresql://devdeploy_user:replace_with_a_secure_password@db:5432/devdeploy
+```
+
+Use the same password in `POSTGRES_PASSWORD` and the `DATABASE_URL` connection string.
+
+**Security:** Never commit `.env` to GitHub. The `.env` file is excluded through `.gitignore`. Only `.env.example` should be committed.
+
+The example credentials are for local development only. Use strong credentials for any deployed environment.
+
+### 3. Build and Start the Application
+
+From the project root, run:
 
 ```bash
-source venv/bin/activate
+docker compose up --build -d
 ```
 
-### 3. Install Dependencies
+This command:
+
+1. Builds the Flask application image.
+2. Creates the Docker Compose network.
+3. Starts the PostgreSQL database.
+4. Waits for PostgreSQL to become healthy.
+5. Starts the Flask application.
+
+### 4. Verify Running Services
 
 ```bash
-pip install -r requirements.txt
+docker compose ps
 ```
 
-### 4. Run the Application Locally
+The expected services are:
+
+- `app` – Flask application.
+- `db` – PostgreSQL database.
+
+PostgreSQL should report a healthy status.
+
+### 5. View Application Logs
 
 ```bash
-python app.py
+docker compose logs app
 ```
 
-The application will be accessible at:
-
-`http://localhost:8000`
-
-Test the endpoints using your browser or curl:
+View database logs:
 
 ```bash
-curl http://localhost:8000/
-curl http://localhost:8000/notes
-curl http://localhost:8000/health
+docker compose logs db
 ```
 
-## Running with Docker
-
-### 1. Build the Docker Image
-
-From the project root directory, run:
+Follow application logs in real time:
 
 ```bash
-docker build -t devdeploy .
+docker compose logs -f app
 ```
 
-### 2. Run the Docker Container
+### 6. Access the Application
+
+The application is available at:
+
+`http://localhost:8001`
+
+Test the endpoints:
 
 ```bash
-docker run -d -p 8000:8000 --name devdeploy devdeploy
+curl http://localhost:8001/
+curl http://localhost:8001/health
+curl http://localhost:8001/notes
 ```
 
-The application will be accessible at:
+## Testing the Notes API
 
-`http://localhost:8000`
-
-### 3. Verify the Running Container
+### Create a Note
 
 ```bash
-docker ps
+curl -i -X POST http://localhost:8001/notes \
+  -H "Content-Type: application/json" \
+  -d '{"content":"My first PostgreSQL note"}'
 ```
 
-### 4. View Container Logs
+### Retrieve All Notes
 
 ```bash
-docker logs devdeploy
+curl -i http://localhost:8001/notes
 ```
 
-### 5. Test the Containerized Application
+### Test Invalid Input
 
 ```bash
-curl http://localhost:8000/
-curl http://localhost:8000/notes
-curl http://localhost:8000/health
+curl -i -X POST http://localhost:8001/notes \
+  -H "Content-Type: application/json" \
+  -d '{"content":""}'
 ```
 
-All three endpoints should return HTTP `200 OK`.
+The application should reject empty note content with HTTP `400 Bad Request`.
 
-### 6. Stop the Container
+## Database Persistence
 
-```bash
-docker stop devdeploy
+PostgreSQL data is stored in a Docker named volume:
+
+```yaml
+volumes:
+  postgres_data:
 ```
 
-### 7. Remove the Container
-
-```bash
-docker rm devdeploy
-```
-
-## Docker Configuration
-
-The application uses Gunicorn as its WSGI server when running inside Docker.
-
-Gunicorn is configured to listen on:
+The database service mounts this volume at:
 
 ```text
-0.0.0.0:8000
+/var/lib/postgresql/data
 ```
 
-This allows the application to accept incoming connections through Docker's port mapping.
+This separates persistent database storage from the lifecycle of the PostgreSQL container.
 
-The Docker container uses port `8000`, mapped to port `8000` on the host machine.
+### Verify Persistence
+
+1. Create one or more notes.
+2. Retrieve the notes and confirm they exist.
+3. Stop and remove the Compose containers:
+
+```bash
+docker compose down
+```
+
+4. Start the services again:
+
+```bash
+docker compose up -d
+```
+
+5. Verify the application and database:
+
+```bash
+docker compose ps
+```
+
+6. Retrieve the notes again:
+
+```bash
+curl http://localhost:8001/notes
+```
+
+Previously created notes should still be available.
+
+**Important:** Do not use `docker compose down -v` when you want to preserve database data. The `-v` option removes the named volume.
+
+## Database Initialization and Startup Reliability
+
+The application reads its database connection string from the `DATABASE_URL` environment variable.
+
+During startup, it:
+
+1. Attempts to connect to PostgreSQL.
+2. Retries failed operational connections up to 10 times.
+3. Waits two seconds between attempts.
+4. Creates the `notes` table if it does not already exist.
+5. Stops startup with an error if the database remains unavailable.
+
+The database table is created automatically:
+
+```sql
+CREATE TABLE IF NOT EXISTS notes (
+    id SERIAL PRIMARY KEY,
+    content TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+Docker Compose also uses a PostgreSQL health check:
+
+```yaml
+healthcheck:
+  test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+  interval: 5s
+  timeout: 5s
+  retries: 5
+```
+
+The application service uses:
+
+```yaml
+depends_on:
+  db:
+    condition: service_healthy
+```
+
+This ensures that the application waits for the database health check before starting.
+
+## Managing the Docker Compose Environment
+
+### Start Services
+
+```bash
+docker compose up -d
+```
+
+### Rebuild and Start
+
+```bash
+docker compose up --build -d
+```
+
+### Check Service Status
+
+```bash
+docker compose ps
+```
+
+### View Logs
+
+```bash
+docker compose logs
+```
+
+### Stop and Remove Containers
+
+```bash
+docker compose down
+```
+
+This preserves the named database volume.
+
+### Inspect Docker Volumes
+
+```bash
+docker volume ls
+```
+
+Inspect the project volume:
+
+```bash
+docker volume inspect skillme-week1-devdeploy_postgres_data
+```
+
+The actual volume name is generated from the Compose project name and volume definition.
 
 ## Verification and Testing
 
-The following tests have been performed successfully:
+The following tests have been performed during Week 2 development:
 
-- Docker image built successfully using `docker build`.
-- Docker container started successfully.
-- Gunicorn started successfully inside the container.
-- Application confirmed listening on `0.0.0.0:8000`.
-- Welcome endpoint (`GET /`) returned HTTP 200.
-- Notes endpoint (`GET /notes`) returned HTTP 200.
-- Health endpoint (`GET /health`) returned HTTP 200.
-- Container logs confirmed successful Gunicorn startup.
+- Flask application imported successfully.
+- Python syntax validation passed.
+- Docker Compose configuration validation passed.
+- Flask application image built successfully.
+- PostgreSQL container started successfully.
+- PostgreSQL health check reported healthy.
+- Flask application started successfully using Gunicorn.
+- Welcome endpoint returned HTTP `200 OK`.
+- Health endpoint returned HTTP `200 OK`.
+- Notes retrieval endpoint returned HTTP `200 OK`.
+- Note creation endpoint returned HTTP `201 Created`.
+- Two notes were successfully inserted into PostgreSQL.
+- Both notes were retrieved successfully.
+- Docker Compose containers were removed and recreated.
+- Both notes remained available after the restart, confirming persistent storage.
 
 ## Notes and Limitations
 
-- Notes are stored in memory.
-- The sample notes are not permanently stored.
-- Notes reset whenever the application restarts.
-- No external database is configured.
-- The project focuses on basic application development, version control, containerization, and deployment.
+- The application currently supports creating and retrieving notes.
+- Update and delete operations are not implemented.
+- The health endpoint reports application status; it is not a separate database readiness endpoint.
+- The project is intended for local development and learning.
+- Production deployment would require additional security, secrets management, monitoring and operational configuration.
 
 ## What I Learned
 
-Through this project, I gained practical experience in:
+Through Weeks 1 and 2, I gained practical experience in:
 
 - Creating and managing Git repositories.
-- Writing meaningful Git commit messages.
-- Building a REST API with Flask.
+- Developing REST APIs with Flask.
 - Managing Python application dependencies.
-- Understanding Docker images and containers.
-- Writing a Dockerfile and using a `.dockerignore` file.
-- Building and running Docker containers.
-- Mapping container ports to host ports.
-- Reading container logs and verifying application behaviour.
-- Running a Flask application using Gunicorn.
+- Building Docker images and running containers.
+- Using Gunicorn as a WSGI application server.
+- Connecting Python applications to PostgreSQL.
+- Managing application configuration through environment variables.
+- Orchestrating multiple containers with Docker Compose.
+- Configuring container health checks and service dependencies.
+- Implementing database connection retries.
+- Creating database tables automatically.
+- Using named Docker volumes for persistent storage.
+- Testing application endpoints using curl.
+- Verifying database persistence after container recreation.
+- Troubleshooting container startup and application issues.
 
 ## Author
 
 **Joshua Ogola**
 
-SkillMe Week 1 DevOps Internship Project.
+SkillMe DevOps Internship Project.
 
 GitHub: https://github.com/JoshOgola
 
 ---
 
-*Built as part of the SkillMe Week 1 DevOps Internship assignment.*
+*Built as part of the SkillMe DevOps Internship – Weeks 1 and 2.*
