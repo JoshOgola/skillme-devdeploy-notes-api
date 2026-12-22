@@ -11,11 +11,47 @@ def client():
     return application.test_client()
 
 
-def test_health_endpoint(client):
+def test_health_endpoint(client, monkeypatch):
+    class FakeConnection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return False
+
+        def execute(self, query):
+            assert query == "SELECT 1"
+
+    monkeypatch.setattr(
+        "app.get_db_connection",
+        lambda: FakeConnection(),
+    )
+
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.get_json() == {"status": "ok"}
+    assert response.get_json() == {
+        "status": "ok",
+        "database": "connected",
+    }
+
+
+def test_health_endpoint_database_failure(client, monkeypatch):
+    def failed_connection():
+        raise RuntimeError("Database unavailable")
+
+    monkeypatch.setattr(
+        "app.get_db_connection",
+        failed_connection,
+    )
+
+    response = client.get("/health")
+
+    assert response.status_code == 503
+    assert response.get_json() == {
+        "status": "error",
+        "database": "unavailable",
+    }
 
 
 def test_home_endpoint(client):

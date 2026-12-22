@@ -39,3 +39,19 @@ jobs:
 
       - name: Build Docker image
         run: docker build -t devdeploy-notes:${{ github.sha }} .
+
+
+  deploy-to-render:
+    name: Deploy to Render
+    needs: quality-and-test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger Render deployment
+        run: |
+          curl --fail --silent --show-error \
+            --request POST \
+            "$RENDER_DEPLOY_HOOK"
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}

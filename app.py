@@ -1,9 +1,9 @@
-
+import json
 import os
 import time
 
 import psycopg
-from flask import Flask, jsonify, request
+from flask import Flask, g, jsonify, request
 from psycopg.rows import dict_row
 
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -59,7 +59,27 @@ def initialize_database():
 def create_app():
     """Create and configure the Flask application."""
     application = Flask(__name__)
+    @application.before_request
+    def start_request_timer():
+        g.start_time = time.perf_counter()
 
+    @application.after_request
+    def log_request(response):
+        duration_ms = round(
+            (time.perf_counter() - g.start_time) * 1000,
+            2,
+        )
+
+        log_entry = {
+            "method": request.method,
+            "path": request.path,
+            "status": response.status_code,
+            "duration_ms": duration_ms,
+        }
+
+        application.logger.info(json.dumps(log_entry))
+
+        return response
     @application.route("/")
     def home():
         return jsonify(
@@ -112,10 +132,26 @@ def create_app():
 
     @application.route("/health")
     def health():
-        return jsonify({"status": "ok"})
+        try:
+            with get_db_connection() as connection:
+                connection.execute("SELECT 1")
+
+            return jsonify(
+                {
+                    "status": "ok",
+                    "database": "connected",
+                }
+            ), 200
+
+        except (psycopg.Error, RuntimeError):
+            return jsonify(
+                {
+                    "status": "error",
+                    "database": "unavailable",
+                }
+            ), 503
 
     return application
-
 
 app = create_app()
 
