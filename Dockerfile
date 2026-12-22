@@ -1,22 +1,31 @@
+# Stage 1: Build and install dependencies
+FROM python:3.14-slim AS builder
 
-# 1. Select the Python base image
-FROM python:3.14-slim
+WORKDIR /build
 
-# 2. Set the working directory inside the container
-WORKDIR /app
-
-# 3. Copy the dependency file
 COPY requirements.txt .
 
-# 4. Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
-# 5. Copy the application code
+
+# Stage 2: Create the final runtime image
+FROM python:3.14-slim AS runtime
+
+WORKDIR /app
+
+# Copy installed dependencies from the builder
+COPY --from=builder /install /usr/local
+
+# Copy application files
 COPY app.py .
+COPY wsgi.py .
 
-# 6. Document the application port
+# Run as a non-root user
+RUN useradd --create-home --shell /usr/sbin/nologin appuser \
+    && chown -R appuser:appuser /app
+
+USER appuser
+
 EXPOSE 8000
 
-# 7. Start the application using Gunicorn
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "app:app"]
-
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "wsgi:app"]
