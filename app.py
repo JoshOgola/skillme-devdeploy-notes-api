@@ -59,6 +59,8 @@ def initialize_database():
 def create_app():
     """Create and configure the Flask application."""
     application = Flask(__name__)
+    application.logger.setLevel("INFO")
+
     @application.before_request
     def start_request_timer():
         g.start_time = time.perf_counter()
@@ -80,6 +82,7 @@ def create_app():
         application.logger.info(json.dumps(log_entry))
 
         return response
+
     @application.route("/")
     def home():
         return jsonify(
